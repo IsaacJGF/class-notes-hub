@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Activity, ActivityRecord, AcademicTerm, SchoolData, Student, Turma } from "@/types";
-import { AlertTriangle, ArrowRightLeft, CalendarDays, CheckCircle, Download, GraduationCap, MoreHorizontal, Plus, Pencil, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CalendarDays, CheckCircle, Download, GraduationCap, MoreHorizontal, Plus, Pencil, Printer, Trash2, XCircle } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import {
@@ -8,6 +8,7 @@ import {
   formatActivityExportResult,
   formatLocalDate,
   formatPoints,
+  getActivityEarnedPoints,
   getActivityStatusLabel,
   getIndexedActivityRecord,
   getStudentExtraPoints,
@@ -29,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { buildStudentActivityReportHtml, makeStudentActivityReportFilename } from "@/lib/studentActivityReport";
 
 type DeadlineMode = "none" | "date" | "days";
 
@@ -204,6 +206,67 @@ export function ActivitySummary({
     XLSX.writeFile(workbook, `atividade_${turma.name.replace(/\s+/g, "_")}_${term}o_trimestre.xlsx`);
   };
 
+  const exportStudentActivityReport = async (student: Student) => {
+    const summary = summaries.get(student.id);
+    if (!summary) return;
+
+    const extra = extraPointsByStudent.get(student.id);
+    const html = buildStudentActivityReportHtml({
+      studentName: student.name,
+      turmaName: turma.name,
+      term,
+      generatedAt: new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "short" }).format(new Date()),
+      onTime: summary.onTime,
+      late: summary.late,
+      pending: summary.pending,
+      weightedPercentage: summary.weightedPercentage,
+      activityGrade: summary.activityGrade,
+      activityMaximum: summary.totalPoints,
+      extraPoints: extra?.hasValue ? extra.total : null,
+      activities: activities.map((activity) => {
+        const record = getIndexedActivityRecord(recordIndex, student.id, activity.id);
+        const isDone = record?.done === true;
+        const late = isActivityLate(activity, record);
+        return {
+          name: activity.name,
+          date: activity.date,
+          deadline: activity.deadline,
+          status: !isDone ? "pending" : late ? "late" : "on-time",
+          markedAt: isDone ? record?.markedAt : undefined,
+          earnedPoints: getActivityEarnedPoints(activity, record, summary.activityValue),
+          maximumPoints: summary.activityValue,
+          deadlineAdjusted: isDone && !!record?.overrideOnTime,
+        };
+      }),
+    });
+    const fileName = makeStudentActivityReportFilename(student.name, term);
+
+    try {
+      if (window.diarioDesktop?.saveStudentActivityReport) {
+        const result = await window.diarioDesktop.saveStudentActivityReport({ html, fileName });
+        if (result.canceled) return;
+        const savedName = result.filePath?.split(/[\\/]/).at(-1) ?? fileName;
+        toast.success("Relatório salvo em PDF", { description: savedName });
+        return;
+      }
+
+      const printWindow = window.open("", "_blank");
+      if (!printWindow) {
+        toast.error("Não foi possível abrir a impressão", { description: "Permita a abertura da janela de impressão e tente novamente." });
+        return;
+      }
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      printWindow.focus();
+      window.setTimeout(() => printWindow.print(), 250);
+      toast.info("Na janela de impressão, escolha “Salvar como PDF”.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Tente novamente.";
+      toast.error("Não foi possível gerar o relatório", { description: message });
+    }
+  };
+
   return (
     <section className="gradebook-search-panel activity-workspace overflow-clip rounded-table border border-border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-2.5 py-1.5">
@@ -338,7 +401,26 @@ export function ActivitySummary({
               const isAlerted = alertedStudentIds.has(student.id);
               return <tr key={student.id} style={isAlerted ? { backgroundColor: "hsl(var(--warning-light))" } : undefined}>
                 <td className="sticky left-0 z-10 whitespace-nowrap font-medium" style={{ backgroundColor: isAlerted ? "hsl(var(--warning-light))" : "hsl(var(--card))", minWidth: "16rem" }}>
-                  <span className="flex items-center gap-1.5">{isAlerted && <AlertTriangle size={13} className="shrink-0 text-warning" />}{student.name}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 truncate">{isAlerted && <AlertTriangle size={13} className="shrink-0 text-warning" />}<span className="truncate">{student.name}</span></span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-cell text-muted-foreground opacity-60 transition hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                          title={`Ações de ${student.name}`}
+                          aria-label={`Ações de ${student.name}`}
+                        >
+                          <MoreHorizontal size={16} />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-64">
+                        <DropdownMenuItem onSelect={() => { void exportStudentActivityReport(student); }}>
+                          <Printer size={14} className="mr-2" />Imprimir / salvar relatório em PDF
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </td>
                 <td className="text-center font-semibold" style={{ color: "hsl(var(--done))" }}>{summary.onTime}</td>
                 <td className="text-center font-semibold" style={{ color: "hsl(var(--warning))" }}>{summary.late}</td>
