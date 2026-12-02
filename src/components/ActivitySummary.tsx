@@ -260,7 +260,7 @@ export function ActivitySummary({
       printWindow.document.close();
       printWindow.focus();
       window.setTimeout(() => printWindow.print(), 250);
-      toast.info("Na janela de impressão, escolha “Salvar como PDF”.");
+      toast.info("Na impressão, escolha “Salvar como PDF” e desative “Cabeçalhos e rodapés”.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Tente novamente.";
       toast.error("Não foi possível gerar o relatório", { description: message });

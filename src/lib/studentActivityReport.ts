@@ -58,6 +58,7 @@ export function makeStudentActivityReportFilename(studentName: string, term: Aca
 }
 
 export function buildStudentActivityReportHtml(report: StudentActivityReportData): string {
+  const footer = `<footer class="report-footer">Gerado em ${escapeHtml(report.generatedAt)}</footer>`;
   const activityRows = report.activities.map((activity, index) => `
       <tr class="activity-row status-${activity.status}">
         <th scope="row" class="activity-name"><span class="activity-index">${String(index + 1).padStart(2, "0")}</span><span class="activity-title">${escapeHtml(activity.name)}</span></th>
@@ -66,16 +67,20 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
         <td class="activity-delivery">${activity.status === "pending" ? "Não entregue" : formatReportDate(activity.markedAt)}</td>
         <td class="activity-status"><span class="status-label status-label-${activity.status}">${getStatusLabel(activity.status)}</span>${activity.deadlineAdjusted ? '<span class="adjusted-note">Classificação de prazo ajustada pelo professor.</span>' : ""}</td>
         <td class="activity-points">${formatPoints(activity.earnedPoints)} / ${formatPoints(activity.maximumPoints)} pts</td>
-      </tr>`).join("");
+      </tr>`);
   const activityTable = report.activities.length
     ? `<div class="activity-table-scroll" role="region" aria-label="Tabela de atividades" tabindex="0">
         <table class="activity-table" aria-labelledby="activities-title">
           <colgroup><col class="col-name"><col class="col-date"><col class="col-deadline"><col class="col-delivery"><col class="col-status"><col class="col-points"></colgroup>
           <thead><tr><th scope="col">Atividade</th><th scope="col">Data</th><th scope="col">Prazo</th><th scope="col">Entrega</th><th scope="col">Situação</th><th scope="col">Pontuação</th></tr></thead>
-          <tbody>${activityRows}</tbody>
+          ${activityRows.length > 1 ? `<tbody class="activity-body">${activityRows.slice(0, -1).join("")}</tbody>` : ""}
+          <tbody class="activity-tail">
+            ${activityRows.at(-1)}
+            <tr class="report-footer-row"><td colspan="6">${footer}</td></tr>
+          </tbody>
         </table>
       </div>`
-    : '<div class="empty-state">Nenhuma atividade cadastrada para esta turma neste trimestre.</div>';
+    : `<div class="empty-report"><div class="empty-state">Nenhuma atividade cadastrada para esta turma neste trimestre.</div>${footer}</div>`;
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -84,7 +89,7 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Relatório de atividades — ${escapeHtml(report.studentName)}</title>
   <style>
-    @page { size: A4 portrait; margin: 14mm; }
+    @page { size: A4 portrait; margin: 12mm; }
     * { box-sizing: border-box; }
     html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     body { margin: 0; color: #24364b; font: 10pt/1.45 Arial, Helvetica, sans-serif; }
@@ -125,6 +130,9 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
     .status-label-pending { color: #9C303E; }
     .adjusted-note { display: block; margin-top: 3px; color: #526782; font-size: 8pt; line-height: 1.3; font-weight: 400; }
     .empty-state { padding: 14px; border: 1px solid #D4E1F0; border-radius: 6px; color: #526782; text-align: center; }
+    .activity-tail .activity-row:nth-child(odd) { background: #fff; }
+    .activity-body:has(> .activity-row:last-child:nth-child(odd)) + .activity-tail .activity-row { background: #F8FAFD; }
+    .activity-table .report-footer-row td { border: 0; padding: 0; background: #fff; }
     .report-footer { margin-top: 14px; padding-top: 7px; border-top: 1px solid #d9e3ee; color: #718399; font-size: 7.5pt; text-align: right; }
     @media screen and (max-width: 600px) {
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -133,7 +141,17 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
     @media print {
       body { background: #fff; }
       .activity-table-scroll { overflow: visible; }
-      .activity-table thead { display: table-header-group; }
+      .report { max-width: none; }
+      .activity-table { width: 100%; min-width: 0; }
+      .activity-table thead { display: table-header-group; break-inside: avoid; }
+      .activity-table th, .activity-table td { padding: 5px 5px; }
+      .activity-table .report-footer-row td { padding: 0; }
+      .activity-tail, .empty-report { break-inside: avoid; page-break-inside: avoid; }
+      .activity-tail .activity-row { break-after: avoid; page-break-after: avoid; }
+      .report-footer-row { break-before: avoid; page-break-before: avoid; }
+      .report-footer { margin-top: 7px; padding-top: 5px; color: #526782; }
+      .report-header, .summary, .section-title { break-after: avoid; }
+      .activity-table tr { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -155,7 +173,6 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
       <h2 class="section-title" id="activities-title">Atividades</h2>
       ${activityTable}
     </section>
-    <footer class="report-footer">Gerado em ${escapeHtml(report.generatedAt)}</footer>
   </main>
 </body>
 </html>`;
