@@ -94,11 +94,9 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
     html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     body { margin: 0; color: #24364b; font: 10pt/1.45 Arial, Helvetica, sans-serif; }
     .report { width: 100%; max-width: 760px; margin: 0 auto; }
-    .report-header { padding: 0 0 14px; border-bottom: 2px solid #193568; }
-    .eyebrow { color: #527099; font-size: 8pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-    h1 { margin: 5px 0 10px; color: #17346a; font-size: 21pt; line-height: 1.2; }
-    .student-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: #52677f; font-size: 9pt; }
-    .student-meta strong { color: #263b54; }
+    .report-header { padding: 0 0 8px; border-bottom: 1px solid #D4E1F0; break-inside: avoid; page-break-inside: avoid; font-family: Inter, Arial, Helvetica, sans-serif; }
+    .report-header h1 { margin: 0 0 3px; color: #354F78; font-size: 26pt; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+    .student-meta { margin: 0; color: #526782; font-size: 11pt; line-height: 1.35; overflow-wrap: anywhere; }
     .summary { margin: 14px 0 16px; }
     .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
     .metric { min-height: 58px; padding: 9px 10px; border: 1px solid #d9e3ee; border-radius: 8px; background: #f6f9fc; }
@@ -138,13 +136,8 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
 <body>
   <main class="report">
     <header class="report-header">
-      <div class="eyebrow">Diário do Professor · AEP</div>
-      <h1>Relatório individual de atividades</h1>
-      <div class="student-meta">
-        <span><strong>Aluno:</strong> ${escapeHtml(report.studentName)}</span>
-        <span><strong>Turma:</strong> ${escapeHtml(report.turmaName)}</span>
-        <span><strong>Período:</strong> ${getTermLabel(report.term)}</span>
-      </div>
+      <h1>${escapeHtml(report.studentName)}</h1>
+      <p class="student-meta">Turma ${escapeHtml(report.turmaName)} · ${getTermLabel(report.term)} · AEP</p>
     </header>
     <section class="summary">
       <div class="metrics">
