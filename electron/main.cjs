@@ -56,7 +56,9 @@ ipcMain.handle("report:save-student-activity-pdf", async (event, request) => {
     const pdf = await pdfWindow.webContents.printToPDF({
       pageSize: "A4",
       printBackground: true,
-      margins: { top: 0.55, bottom: 0.55, left: 0.55, right: 0.55 },
+      preferCSSPageSize: true,
+      displayHeaderFooter: false,
+      margins: { top: 12 / 25.4, bottom: 12 / 25.4, left: 12 / 25.4, right: 12 / 25.4 },
     });
     await fs.writeFile(saveResult.filePath, pdf);
     return { canceled: false, filePath: saveResult.filePath };

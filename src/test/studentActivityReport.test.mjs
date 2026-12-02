@@ -117,7 +117,35 @@ test('AEP-03 relatórios de 1, 15, 30 e 50 atividades não descartam registros',
   const report={...fixture,activities};const snapshot=structuredClone(report);
   const doc=new JSDOM(buildStudentActivityReportHtml(report)).window.document;
   assert.equal(doc.querySelectorAll('.activity-row').length,count);
-  assert.equal(doc.querySelector('.activity-row:last-child .activity-title').textContent,'Registro '+count);
+  assert.equal([...doc.querySelectorAll('.activity-row')].at(-1).querySelector('.activity-title').textContent,'Registro '+count);
   assert.deepEqual(report,snapshot);
  }
+});
+
+test('AEP-04 última atividade e rodapé estão no mesmo grupo de impressão',()=>{
+ for(const count of [1,6,15,30,50]){
+  const activities=Array.from({length:count},(_,i)=>({...fixture.activities[i%6],name:'Registro '+(i+1)}));
+  const doc=new JSDOM(buildStudentActivityReportHtml({...fixture,activities})).window.document;
+  const tail=doc.querySelector('.activity-tail');
+  assert.equal(tail.querySelectorAll('.activity-row').length,1);
+  assert.equal(tail.querySelector('.activity-title').textContent,'Registro '+count);
+  assert.equal(tail.querySelector('.report-footer').textContent,'Gerado em '+fixture.generatedAt);
+  assert.equal(doc.querySelectorAll('.report-footer').length,1);
+  assert.equal(doc.querySelectorAll('.activity-row').length,count);
+  assert.equal(tail.querySelector('.report-footer-row td').colSpan,6);
+ }
+});
+test('AEP-04 estado vazio mantém rodapé junto da mensagem',()=>{
+ const doc=new JSDOM(buildStudentActivityReportHtml({...fixture,activities:[]})).window.document;
+ assert(doc.querySelector('.empty-report .empty-state'));
+ assert.equal(doc.querySelector('.empty-report .report-footer').textContent,'Gerado em '+fixture.generatedAt);
+ assert.equal(doc.querySelectorAll('.report-footer').length,1);
+});
+test('AEP-04 regras de impressão A4, margens, cabeçalho repetido e proteção do rodapé',()=>{
+ const doc=new JSDOM(buildStudentActivityReportHtml(fixture)).window.document;
+ const css=doc.querySelector('style').textContent;
+ assert.match(css,/@page\s*\{\s*size: A4 portrait; margin: 12mm;/);
+ assert.match(css,/\.activity-table thead\s*\{[^}]*display: table-header-group/);
+ assert.match(css,/\.activity-tail, \.empty-report\s*\{[^}]*break-inside: avoid/);
+ assert.match(css,/\.activity-tail \.activity-row\s*\{[^}]*break-after: avoid/);
 });

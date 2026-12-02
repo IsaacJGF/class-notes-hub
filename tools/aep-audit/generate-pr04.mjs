@@ -1,0 +1,30 @@
+import {execFileSync} from 'node:child_process';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {loadReport,cases03} from './fixtures-pr03.mjs';
+const [base,out]=process.argv.slice(2);
+const original=await loadReport(execFileSync('git',['show',base+':src/lib/studentActivityReport.ts'],{encoding:'utf8'})),candidate=await loadReport();
+mkdirSync(out,{recursive:true});
+const cases=[...cases03];
+const long=cases03.find(c=>c.id==='atividades-50').report;
+for(const n of [14,16,17,18,19,20,25,40])cases.push({id:'limite-'+n,report:{...long,activities:long.activities.slice(0,n),onTime:long.activities.slice(0,n).filter(a=>a.status==='on-time').length,late:long.activities.slice(0,n).filter(a=>a.status==='late').length,pending:long.activities.slice(0,n).filter(a=>a.status==='pending').length}});
+const text=(el,s)=>el.querySelector(s)?.textContent??null;
+const fields=['.activity-index','.activity-title','.activity-date','.activity-deadline','.activity-delivery','.status-label','.activity-points','.adjusted-note'];
+const manifest=[];
+for(const {id,report} of cases){
+ const before=original.buildStudentActivityReportHtml(report),after=candidate.buildStudentActivityReportHtml(report);
+ const a=new JSDOM(before).window.document,b=new JSDOM(after).window.document;
+ for(const selector of ['.report-header','.summary','.section-title','.empty-state','.report-footer'])assert.equal(text(a,selector),text(b,selector),id+' '+selector);
+ assert.equal(a.querySelector('.report-header').outerHTML,b.querySelector('.report-header').outerHTML);
+ assert.equal(a.querySelector('.summary').outerHTML,b.querySelector('.summary').outerHTML);
+ const read=d=>[...d.querySelectorAll('.activity-row')].map(r=>fields.map(s=>text(r,s)));
+ const rows=read(b);assert.deepEqual(read(a),rows,id+' data changed');
+ assert.equal(rows.length,report.activities.length);
+ assert.equal(b.querySelectorAll('.report-footer').length,1);
+ assert.equal(original.makeStudentActivityReportFilename(report.studentName,report.term),candidate.makeStudentActivityReportFilename(report.studentName,report.term));
+ writeFileSync(path.join(out,id+'-original.html'),before);writeFileSync(path.join(out,id+'-candidato.html'),after);
+ manifest.push({id,student:report.studentName,activities:rows.length,rows,footer:text(b,'.report-footer')});
+}
+writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2));console.log(manifest.length+' cases, complete data preserved');
