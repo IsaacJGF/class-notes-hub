@@ -1,0 +1,45 @@
+import {execFileSync} from 'node:child_process';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {loadReport,cases03} from './fixtures-pr03.mjs';
+import {coherentCases,makeUiFixture,uiCases} from './coherent-pr05.mjs';
+const [base,out]=process.argv.slice(2);
+const original=await loadReport(execFileSync('git',['show',base+':src/lib/studentActivityReport.ts'],{encoding:'utf8'})),candidate=await loadReport();
+mkdirSync(out,{recursive:true});
+const cases=[...cases03];
+const long=cases03.find(c=>c.id==='atividades-50').report;
+for(const n of [14,16,17,18,19,20,25,40])cases.push({id:'limite-'+n,report:{...long,activities:long.activities.slice(0,n),onTime:long.activities.slice(0,n).filter(a=>a.status==='on-time').length,late:long.activities.slice(0,n).filter(a=>a.status==='late').length,pending:long.activities.slice(0,n).filter(a=>a.status==='pending').length}});
+const text=(el,s)=>el.querySelector(s)?.textContent??null;
+const fields=['.activity-index','.activity-title','.activity-date','.activity-deadline','.activity-delivery','.status-label','.activity-points','.adjusted-note'];
+cases.push(...coherentCases);
+const manifest=[];
+const fmt=n=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
+for(const {id,report} of cases){
+ const before=original.buildStudentActivityReportHtml(report),after=candidate.buildStudentActivityReportHtml(report);
+ const a=new JSDOM(before).window.document,b=new JSDOM(after).window.document;
+ assert.equal(text(b,'.report-header h1'),report.studentName);
+ assert.equal(text(b,'.student-meta'),'Turma '+report.turmaName+' · '+report.term+'º trimestre · AEP');
+ assert.equal(text(a,'.report-footer'),text(b,'.report-footer'));
+ assert.equal(text(a,'.empty-state'),text(b,'.empty-state'));
+ assert(!/Aproveitamento|Pontuação extra/.test(text(b,'.summary')));
+ const oldMetrics=[...a.querySelectorAll('.metric-value')].map(e=>e.textContent);
+ const nextMetrics=[...b.querySelectorAll('.metric-value')].map(e=>e.textContent);
+ assert.deepEqual(nextMetrics.slice(0,3),oldMetrics.slice(0,3));
+ assert.equal(nextMetrics[3],a.querySelector('.grade-summary strong').textContent);
+ assert.equal(nextMetrics[3],fmt(report.activityGrade)+' / '+fmt(report.activityMaximum)+' pts');
+ const old=[...a.querySelectorAll('.activity-card')].map(r=>[text(r,'.activity-index'),text(r,'h2'),...Array.from(r.querySelectorAll('.activity-details strong')).slice(0,3).map(e=>e.textContent),text(r,'.status-pill'),r.querySelector('.activity-details strong:last-child')?Array.from(r.querySelectorAll('.activity-details strong')).at(-1).textContent:null,text(r,'.adjusted-note')]);
+ const rows=[...b.querySelectorAll('.activity-row')].map(r=>fields.map(s=>text(r,s)));
+ assert.deepEqual(rows,old,id+' activity data changed');
+ assert.equal(rows.length,report.activities.length);
+ assert.equal(b.querySelectorAll('.report-footer').length,1);
+ assert.equal(original.makeStudentActivityReportFilename(report.studentName,report.term),candidate.makeStudentActivityReportFilename(report.studentName,report.term));
+ writeFileSync(path.join(out,id+'-original.html'),before);writeFileSync(path.join(out,id+'-candidato.html'),after);
+ manifest.push({id,student:report.studentName,term:report.term,turma:report.turmaName,activities:rows.length,rows,metrics:nextMetrics,footer:text(b,'.report-footer'),filename:candidate.makeStudentActivityReportFilename(report.studentName,report.term)});
+}
+writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2));console.log(manifest.length+' cases, complete data preserved');
+
+writeFileSync(path.join(out,'coherent-calculations.json'),JSON.stringify(coherentCases.map(({id,report,summary,expected})=>({id,report,summary,expected})),null,2));
+writeFileSync(path.join(out,'ui-fixture.json'),JSON.stringify(makeUiFixture(),null,2));
+writeFileSync(path.join(out,'ui-cases.json'),JSON.stringify(uiCases.map(c=>c.id)));

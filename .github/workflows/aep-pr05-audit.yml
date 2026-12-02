@@ -1,0 +1,114 @@
+name: AEP-05 - Auditoria final do relatorio AEP
+on:
+  push:
+    branches: [redesign/aep-pr05-final-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and tests
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/sha.txt
+          npm ci --no-audit --no-fund
+          set +e
+          for task in build lint test; do
+            npm run "$task" > "evidence/$task.txt" 2>&1
+            echo "$task=$?" >> evidence/status.txt
+          done
+          set -e
+          cat evidence/status.txt
+          tail -n 20 evidence/test.txt
+          tail -n 25 evidence/lint.txt
+          grep -qx "build=0" evidence/status.txt
+          grep -qx "test=0" evidence/status.txt
+      - name: Compare real report HTML
+        run: node tools/aep-audit/generate-pr05.mjs fc1da2c5beb4ef94a5e1a3633ec4cbcf0bbedd6c evidence
+      - name: Render report screenshots and PDFs
+        shell: bash
+        run: |
+          mkdir -p runner
+          cp tools/aep-audit/browser-pr05.mjs runner/
+          cd runner
+          printf '{"private":true}\n' > package.json
+          npm install --no-audit --no-fund playwright@1.52.0
+          npx playwright install --with-deps chromium
+          node browser-pr05.mjs "$PWD/../evidence"
+      - name: Check PDF pages and text
+        run: |
+          python -m pip install pymupdf==1.26.4
+          python tools/aep-audit/check-pr05.py evidence
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aep-pr05-evidencias
+          path: evidence/
+          retention-days: 30
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and prepare synthetic reports
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/aep-audit/generate-pr05.mjs fc1da2c5beb4ef94a5e1a3633ec4cbcf0bbedd6c evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force runner | Out-Null
+          Copy-Item tools/aep-audit/native-pr05.mjs runner/
+          Push-Location runner
+          Set-Content package.json '{"private":true}' -Encoding ascii
+          npm install --no-audit --no-fund playwright@1.52.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+      - name: Native Electron save and cancel (dialog stub)
+        shell: pwsh
+        run: |
+          node runner/native-pr05.mjs "$PWD/evidence" "$PWD"
+      - name: Check native PDF output
+        shell: pwsh
+        run: |
+          python -m pip install pymupdf==1.26.4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/aep-audit/check-native-pr05.py evidence
+      - name: Upload native evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aep-pr05-native-windows
+          path: |
+            evidence/native-*.pdf
+            evidence/native-ui-*.png
+            evidence/ui-cases.json
+            evidence/manifest.json
+            evidence/native-results.json
+            evidence/native-pdf-checks.json
+          retention-days: 30
