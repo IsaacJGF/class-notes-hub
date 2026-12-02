@@ -78,10 +78,6 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
       </article>`).join("")
     : '<div class="empty-state">Nenhuma atividade cadastrada para esta turma neste trimestre.</div>';
 
-  const extraPoints = report.extraPoints === null
-    ? "Não registrada"
-    : `${formatPoints(report.extraPoints)} pts`;
-
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -97,14 +93,16 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
     .report-header { padding: 0 0 8px; border-bottom: 1px solid #D4E1F0; break-inside: avoid; page-break-inside: avoid; font-family: Inter, Arial, Helvetica, sans-serif; }
     .report-header h1 { margin: 0 0 3px; color: #354F78; font-size: 26pt; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
     .student-meta { margin: 0; color: #526782; font-size: 11pt; line-height: 1.35; overflow-wrap: anywhere; }
-    .summary { margin: 14px 0 16px; }
-    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-    .metric { min-height: 58px; padding: 9px 10px; border: 1px solid #d9e3ee; border-radius: 8px; background: #f6f9fc; }
-    .metric-label { display: block; color: #61758b; font-size: 7.5pt; }
-    .metric-value { display: block; margin-top: 2px; color: #17346a; font-size: 15pt; font-weight: 700; }
-    .grade-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #edf3fa; }
-    .grade-summary span { color: #5c7087; }
-    .grade-summary strong { color: #17346a; }
+    .summary { margin: 12px 0 14px; break-inside: avoid; page-break-inside: avoid; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.65fr); align-items: start; gap: 8px 12px; padding: 10px 12px; border: 1px solid #D4E1F0; border-radius: 6px; background: #F2F6FB; }
+    .metric { min-width: 0; }
+    .metric-label { display: block; color: #526782; font-size: 9pt; line-height: 1.3; overflow-wrap: anywhere; }
+    .metric-value { display: block; margin-top: 3px; color: #354F78; font-size: 16pt; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .metric-on-time .metric-value { color: #166534; }
+    .metric-late .metric-value { color: #92400E; }
+    .metric-pending .metric-value { color: #9C303E; }
+    .metric-grade .metric-value { font-size: 14pt; }
+    .metric-unit { font-size: 9pt; font-weight: 500; }
     .section-title { margin: 0 0 8px; color: #17346a; font-size: 12pt; }
     .activity-list { display: flex; flex-direction: column; gap: 8px; }
     .activity-card { break-inside: avoid; page-break-inside: avoid; padding: 10px 12px; border: 1px solid #d9e3ee; border-left: 4px solid #23a566; border-radius: 8px; }
@@ -124,7 +122,7 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
     .empty-state { padding: 22px; border: 1px dashed #c7d4e2; border-radius: 8px; color: #687d93; text-align: center; }
     .report-footer { margin-top: 14px; padding-top: 7px; border-top: 1px solid #d9e3ee; color: #718399; font-size: 7.5pt; text-align: right; }
     @media screen and (max-width: 600px) {
-      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .activity-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media print {
@@ -139,16 +137,12 @@ export function buildStudentActivityReportHtml(report: StudentActivityReportData
       <h1>${escapeHtml(report.studentName)}</h1>
       <p class="student-meta">Turma ${escapeHtml(report.turmaName)} · ${getTermLabel(report.term)} · AEP</p>
     </header>
-    <section class="summary">
+    <section class="summary" aria-label="Resumo das atividades">
       <div class="metrics">
-        <div class="metric"><span class="metric-label">Entregues no prazo</span><strong class="metric-value">${report.onTime}</strong></div>
-        <div class="metric"><span class="metric-label">Entregues atrasadas</span><strong class="metric-value">${report.late}</strong></div>
-        <div class="metric"><span class="metric-label">Pendentes</span><strong class="metric-value">${report.pending}</strong></div>
-        <div class="metric"><span class="metric-label">Aproveitamento</span><strong class="metric-value">${formatPoints(report.weightedPercentage)}%</strong></div>
-      </div>
-      <div class="grade-summary">
-        <span>Nota das atividades: <strong>${formatPoints(report.activityGrade)} / ${formatPoints(report.activityMaximum)} pts</strong></span>
-        <span>Pontuação extra: <strong>${extraPoints}</strong></span>
+        <div class="metric metric-on-time"><span class="metric-label">No prazo</span><strong class="metric-value">${report.onTime}</strong></div>
+        <div class="metric metric-late"><span class="metric-label">Com atraso</span><strong class="metric-value">${report.late}</strong></div>
+        <div class="metric metric-pending"><span class="metric-label">Pendentes</span><strong class="metric-value">${report.pending}</strong></div>
+        <div class="metric metric-grade"><span class="metric-label">Nota das atividades</span><strong class="metric-value">${formatPoints(report.activityGrade)} / ${formatPoints(report.activityMaximum)} <span class="metric-unit">pts</span></strong></div>
       </div>
     </section>
     <section>
