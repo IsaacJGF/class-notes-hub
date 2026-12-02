@@ -1,0 +1,57 @@
+name: AEP-02 - Auditoria do resumo
+on:
+  push:
+    branches: [redesign/aep-pr02-summary]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and tests
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/sha.txt
+          npm ci --no-audit --no-fund
+          set +e
+          for task in build lint test; do
+            npm run "$task" > "evidence/$task.txt" 2>&1
+            echo "$task=$?" >> evidence/status.txt
+          done
+          set -e
+          cat evidence/status.txt
+          tail -n 20 evidence/test.txt
+          tail -n 25 evidence/lint.txt
+          grep -qx "build=0" evidence/status.txt
+          grep -qx "test=0" evidence/status.txt
+      - name: Compare real report HTML
+        run: node tools/aep-audit/generate-pr02.mjs ea61666367f2c57a5f8872f4255f96da654990f6 evidence
+      - name: Render report screenshots and PDFs
+        shell: bash
+        run: |
+          mkdir -p runner
+          cp tools/aep-audit/browser-pr02.mjs runner/
+          cd runner
+          printf '{"private":true}\n' > package.json
+          npm install --no-audit --no-fund playwright@1.52.0
+          npx playwright install --with-deps chromium
+          node browser-pr02.mjs "$PWD/../evidence"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aep-pr02-evidencias
+          path: evidence/
+          retention-days: 30
