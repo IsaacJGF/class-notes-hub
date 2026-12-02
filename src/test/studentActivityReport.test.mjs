@@ -16,7 +16,7 @@ for (const {id,report} of cases) {
     assert.equal(header.querySelectorAll('script,img').length,0);
     assert(!header.textContent.includes('Relatório individual de atividades'));
     assert(!header.textContent.includes('Diário do Professor · AEP'));
-    assert.equal(doc.querySelectorAll('.activity-card').length, report.activities.length);
+    assert.equal(doc.querySelectorAll('.activity-row').length, report.activities.length);
     assert.equal(doc.querySelectorAll('.metric').length,4);
     assert.equal(doc.querySelectorAll('.summary .metric-grade').length,1);
     assert(!doc.querySelector('.summary').textContent.includes('Pontuação extra:'));
@@ -28,10 +28,10 @@ test('AEP-01 mantém nota, datas, estados e nome do arquivo',()=>{
  const doc=new JSDOM(buildStudentActivityReportHtml(fixture)).window.document;
  assert.equal(doc.querySelector('.metric-grade .metric-value').textContent,'7,83 / 10,00 pts');
  assert(!doc.querySelector('.summary').textContent.includes('78,33%'));
- assert.equal(doc.querySelectorAll('.status-pill-on-time').length,4);
- assert.equal(doc.querySelectorAll('.status-pill-late').length,1);
- assert.equal(doc.querySelectorAll('.status-pill-pending').length,1);
- assert.match(doc.querySelector('.activity-list').textContent,/21\/11\/2026/);
+ assert.equal(doc.querySelectorAll('.status-label-on-time').length,4);
+ assert.equal(doc.querySelectorAll('.status-label-late').length,1);
+ assert.equal(doc.querySelectorAll('.status-label-pending').length,1);
+ assert.match(doc.querySelector('.activities-section').textContent,/21\/11\/2026/);
  assert.equal(makeStudentActivityReportFilename('João Teste',3),'Relatorio_Atividades_Joao_Teste_3o_trimestre.pdf');
 });
 
@@ -67,4 +67,57 @@ test('AEP-02 relatório vazio preserva zeros e estado vazio',()=>{
  const doc=new JSDOM(buildStudentActivityReportHtml(report)).window.document;
  assert.deepEqual([...doc.querySelectorAll('.summary .metric-value')].map(e=>e.textContent),['0','0','0','0,00 / 10,00 pts']);
  assert(doc.querySelector('.empty-state'));
+});
+
+test('AEP-03 tabela semântica de seis colunas e ordem original',()=>{
+ const doc=new JSDOM(buildStudentActivityReportHtml(fixture)).window.document;
+ assert.deepEqual([...doc.querySelectorAll('.activity-table thead th')].map(e=>e.textContent),['Atividade','Data','Prazo','Entrega','Situação','Pontuação']);
+ assert.equal(doc.querySelectorAll('.activity-table thead th[scope=col]').length,6);
+ assert.equal(doc.querySelectorAll('.activity-row th[scope=row]').length,6);
+ assert.deepEqual([...doc.querySelectorAll('.activity-title')].map(e=>e.textContent),fixture.activities.map(a=>a.name));
+ assert.deepEqual([...doc.querySelectorAll('.activity-index')].map(e=>e.textContent),['01','02','03','04','05','06']);
+ assert.equal(doc.querySelectorAll('.activity-card').length,0);
+});
+test('AEP-03 preserva datas completas, ausência de prazo e entrega pendente',()=>{
+ const doc=new JSDOM(buildStudentActivityReportHtml(fixture)).window.document;
+ const rows=[...doc.querySelectorAll('.activity-row')];
+ assert.equal(rows[0].querySelector('.activity-date').textContent,'09/03/2026');
+ assert.equal(rows[0].querySelector('.activity-deadline').textContent,'Sem prazo definido');
+ assert.equal(rows[3].querySelector('.activity-deadline').textContent,'10/04/2026');
+ assert.equal(rows[3].querySelector('.activity-delivery').textContent,'21/11/2026');
+ assert.equal(rows[5].querySelector('.activity-delivery').textContent,'Não entregue');
+});
+test('AEP-03 preserva estados, pontuação obtida e máxima e ajuste manual',()=>{
+ const activities=fixture.activities.map((a,i)=>({...a,deadlineAdjusted:i===3}));
+ const doc=new JSDOM(buildStudentActivityReportHtml({...fixture,activities})).window.document;
+ const rows=[...doc.querySelectorAll('.activity-row')];
+ assert.deepEqual(rows.map(r=>r.querySelector('.status-label').textContent),['Entregue no prazo','Entregue no prazo','Entregue no prazo','Entregue com atraso','Entregue no prazo','Pendente']);
+ assert.equal(rows[3].querySelector('.activity-points').textContent,'1,17 / 1,67 pts');
+ assert.equal(rows[5].querySelector('.activity-points').textContent,'0,00 / 1,67 pts');
+ assert.equal(doc.querySelectorAll('.adjusted-note').length,1);
+ assert.equal(rows[3].querySelector('.adjusted-note').textContent,'Classificação de prazo ajustada pelo professor.');
+});
+test('AEP-03 texto dinâmico das atividades permanece escapado',()=>{
+ const activity={...fixture.activities[0],name:'Revisão <img src=x onerror=alert(1)> & "teste"',date:'<script>x</script>',deadline:'<b>prazo</b>',markedAt:'<em>entrega</em>'};
+ const doc=new JSDOM(buildStudentActivityReportHtml({...fixture,activities:[activity]})).window.document;
+ assert.equal(doc.querySelector('.activity-title').textContent,activity.name);
+ assert.equal(doc.querySelector('.activity-date').textContent,activity.date);
+ assert.equal(doc.querySelector('.activity-deadline').textContent,activity.deadline);
+ assert.equal(doc.querySelector('.activity-delivery').textContent,activity.markedAt);
+ assert.equal(doc.querySelectorAll('.activity-table img,.activity-table script,.activity-table b,.activity-table em').length,0);
+});
+test('AEP-03 estado vazio sem tabela vazia',()=>{
+ const doc=new JSDOM(buildStudentActivityReportHtml({...fixture,activities:[]})).window.document;
+ assert.equal(doc.querySelector('.activity-table'),null);
+ assert.equal(doc.querySelector('.empty-state').textContent,'Nenhuma atividade cadastrada para esta turma neste trimestre.');
+});
+test('AEP-03 relatórios de 1, 15, 30 e 50 atividades não descartam registros',()=>{
+ for(const count of [1,15,30,50]){
+  const activities=Array.from({length:count},(_,i)=>({...fixture.activities[i%6],name:'Registro '+(i+1)}));
+  const report={...fixture,activities};const snapshot=structuredClone(report);
+  const doc=new JSDOM(buildStudentActivityReportHtml(report)).window.document;
+  assert.equal(doc.querySelectorAll('.activity-row').length,count);
+  assert.equal(doc.querySelector('.activity-row:last-child .activity-title').textContent,'Registro '+count);
+  assert.deepEqual(report,snapshot);
+ }
 });
